@@ -133,10 +133,10 @@ legend { padding: 0; margin-bottom: 6px; color: var(--dim); font-size: .9rem; }
 input[type=radio] { position: absolute; opacity: 0; pointer-events: none; }
 label { position: relative; cursor: pointer; }
 .seg span, .setups span { display: flex; align-items: center; justify-content: center; text-align: center; min-height: 44px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: .95rem; }
-#share-box .switch { min-height: 44px; }
-#share-box input[type=text] { width: 100%; min-height: 44px; padding: 0 12px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
-#share-box input[type=text]:focus-visible { outline: 3px solid var(--beam); outline-offset: 2px; }
+dialog input[type=text] { width: 100%; min-height: 44px; padding: 0 12px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+dialog input[type=text]:focus-visible { outline: 3px solid var(--beam); outline-offset: 2px; }
 #share-box .note { margin: 6px 0 0; }
+#dlg-notice .actions { margin-top: 16px; }
 .setups { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .setups span { flex-direction: column; gap: 4px; padding: 6px; font-size: .8rem; }
 .setups svg { width: 100%; border-radius: 3px; }
@@ -200,9 +200,19 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding:
   </aside>
 </main>
 
+<dialog id="dlg-notice" aria-labelledby="notice-title">
+  <form method="dialog">
+    <h2 id="notice-title">기보가 전송됩니다</h2>
+    <p>이 페이지에서 둔 대국은 끝날 때마다 <b>이 게임을 만든 사람에게 자동으로 전송됩니다.</b></p>
+    <p>전송하는 것: 둔 수, 결과, 게임 설정, 날짜와 시각, 별명(적은 경우)</p>
+    <input type="text" name="nick" maxlength="12" placeholder="별명 (안 써도 됩니다)" aria-label="별명" autocomplete="off">
+    <div class="actions"><button class="primary" autofocus>확인</button></div>
+  </form>
+</dialog>
+
 <dialog id="dlg-games" aria-labelledby="games-title">
   <h2 id="games-title">지난 판</h2>
-  <p class="note">모든 대국이 한 수마다 이 브라우저에 자동 저장됩니다. 최근 200판까지 남고, 방문 기록과 사이트 데이터를 지우면 함께 지워집니다.</p>
+  <p class="note">모든 대국이 한 수마다 이 브라우저에 자동 저장됩니다. 최근 200판까지 남고, 방문 기록과 사이트 데이터를 지우면 함께 지워집니다.<span id="games-share" hidden> 끝난 대국은 만든 사람에게도 전송됩니다.</span></p>
   <ul id="games"></ul>
   <p id="old-note" role="status"></p>
   <div class="actions"><button type="button" id="btn-old" hidden></button><button type="button" class="close primary">닫기</button></div>
@@ -223,10 +233,9 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding:
       <label><input type="radio" name="side" value="0"><span>파랑 (먼저 둠)</span></label>
       <label><input type="radio" name="side" value="1"><span>빨강</span></label></div></fieldset>
     <fieldset><legend>시작 배치</legend><div class="setups" id="setups"></div></fieldset>
-    <fieldset id="share-box" hidden><legend>기보 보내기</legend>
-      <label class="switch"><input type="checkbox" name="share"><span>대국이 끝나면 만든 사람에게 기보 보내기</span></label>
-      <input type="text" name="nick" maxlength="12" placeholder="별명 (안 써도 됩니다)" aria-label="별명" autocomplete="off">
-      <p class="note">둔 수, 결과, 게임 설정, 날짜와 별명만 보냅니다. 이 게임을 만든 사람이 모아서 봅니다.</p></fieldset>
+    <fieldset id="share-box" hidden><legend>별명</legend>
+      <input type="text" name="nick" maxlength="12" placeholder="안 써도 됩니다" aria-label="별명" autocomplete="off">
+      <p class="note">대국이 끝나면 기보가 별명과 함께 만든 사람에게 전송됩니다.</p></fieldset>
     <div class="actions"><button type="button" class="close">취소</button><button value="start" class="primary">시작</button></div>
   </form>
 </dialog>
@@ -1376,6 +1385,7 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding:
     replay = null;
     live = { id: (old && old.id) || Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       at: (old && old.at) || Date.now(), cfg: { ...cfg }, model: old ? old.model || null : MODEL };
+    if (old && old.end) live.end = old.end;
     if (old && old.review) live.review = old.review;
     stopReview();
     load(moves);
@@ -1404,8 +1414,9 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding:
     const mine = round;
     step(a);
     selected = -1;
+    if (game.done) live.end = Date.now();
     store();
-    if (game.done && shared().seen) offer([live]);
+    if (game.done) offer([live]);
     const reply = !game.done && aiTurn() ? ask(true) : null;       // the AI starts reading during the animation
     if (view === null) {                                           // else: an earlier position stays on the board
       busy = true;
@@ -1438,11 +1449,12 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding:
   }
 
   // ---------------------------------------------------------------- finished games go to the maker's Google Sheet
-  /* Only while the player lets them (the switch in "새 게임"), and only games finished after that
-     was shown. queue: ids still to send, also kept when there is no connection. sent: ids done.
+  /* Every game that ends here. The first visit says so (dlg-notice); games that ended before that
+     are sent only with the button in "지난 판". told: the notice was shown. queue: ids still to
+     send, also kept when there is no connection. sent: ids done.
      The other side is web/collect/Code.gs; lc_collect.py fetches the games from there. */
   const COLLECT = document.querySelector("meta[name=collect]").content, SHARE = "laser-chess-share";
-  let share = { on: true, seen: false, nick: "", queue: [], sent: [] }, sending = null;
+  let share = { told: false, nick: "", queue: [], sent: [] }, sending = null;
   function shared(change) {
     try { share = { ...share, ...JSON.parse(localStorage.getItem(SHARE)) }; } catch (e) { /* this visit only */ }
     if (change) {
@@ -1453,12 +1465,12 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding:
   }
   const unsent = () => games().filter((g) => g.result && !shared().sent.includes(g.id) && !share.queue.includes(g.id));
   function offer(list) {
-    if (!COLLECT || !shared().on) return;
+    if (!COLLECT) return;
     shared((s) => { s.queue.push(...list.map((g) => g.id)); });
     flush();
   }
   async function post(g) {
-    const body = JSON.stringify({ id: g.id, at: g.at, cfg: g.cfg, moves: g.moves, model: g.model, nick: share.nick, winner: g.result.winner, reason: g.result.reason });
+    const body = JSON.stringify({ id: g.id, at: g.end || g.at, cfg: g.cfg, moves: g.moves, model: g.model, nick: share.nick, winner: g.result.winner, reason: g.result.reason });
     const signal = AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined;
     return (await fetch(COLLECT, { method: "POST", headers: { "Content-Type": "text/plain" }, body, credentials: "omit", signal })).json();
   }
@@ -1476,7 +1488,7 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding:
     showShare();
   }
   function showShare() {
-    const { on, queue, sent } = shared(), wait = queue.length, n = COLLECT && on ? unsent().length : 0;
+    const { queue, sent } = shared(), wait = queue.length, n = COLLECT ? unsent().length : 0;
     $("end-share").hidden = !COLLECT || !live || !(sent.includes(live.id) || queue.includes(live.id));
     $("end-share").textContent = live && sent.includes(live.id) ? "기보를 보냈습니다." : sending ? "기보를 보내는 중입니다." : "기보를 보내지 못했습니다. 다음에 접속하면 다시 보냅니다.";
     $("btn-old").hidden = !n;
@@ -1886,17 +1898,16 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding:
   const syncForm = () => form.querySelectorAll(".ai-only").forEach((f) => { f.hidden = form.elements.mode.value !== "ai"; });
   function openNew() {
     for (const k of ["mode", "level", "side", "setup"]) form.elements[k].value = String(cfg[k]);
-    form.elements.share.checked = shared().on;
-    form.elements.nick.value = share.nick;
+    form.elements.nick.value = shared().nick;
     syncForm();
     $("dlg-new").showModal();
   }
-  $("share-box").hidden = !COLLECT;
+  $("share-box").hidden = $("games-share").hidden = !COLLECT;
   form.addEventListener("change", syncForm);
   form.addEventListener("submit", () => {
     const v = (k) => form.elements[k].value;
     cfg = { mode: v("mode"), level: v("level"), side: +v("side"), setup: v("setup") };
-    if (COLLECT) shared((s) => { s.on = form.elements.share.checked; s.nick = v("nick").trim(); s.seen = true; if (!s.on) s.queue = []; });
+    if (COLLECT) shared((s) => { s.nick = v("nick").trim(); });
     begin();
   });
   for (const b of document.querySelectorAll("dialog .close")) b.addEventListener("click", () => b.closest("dialog").close());
@@ -1925,7 +1936,7 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding:
   $("list").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) goto(+b.dataset.ply); });
   $("r-file").addEventListener("click", download);
   $("r-close").addEventListener("click", closeReplay);
-  $("btn-again").addEventListener("click", () => { $("dlg-end").close(); if (COLLECT && !shared().seen) openNew(); else begin(); });
+  $("btn-again").addEventListener("click", () => { $("dlg-end").close(); begin(); });
   $("btn-change").addEventListener("click", () => { $("dlg-end").close(); openNew(); });
   layers.hits.addEventListener("click", (e) => { if (e.target.dataset.sq) click(+e.target.dataset.sq); });
   $("cw").addEventListener("click", () => rotate(8));
@@ -1949,7 +1960,16 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding:
     else throw 0;
     if (game.done) openNew();
   } catch (e) { cfg = { mode: "ai", level: "normal", side: 0, setup: "ACE" }; begin(); openNew(); }
-  flush();
+  if (COLLECT && !shared().told) {             // first visit: above everything else, closing it in any way will do
+    const dlg = $("dlg-notice"), nick = dlg.querySelector("input");
+    nick.value = share.nick;
+    dlg.addEventListener("close", () => {
+      shared((s) => { s.told = true; s.nick = nick.value.trim(); });
+      form.elements.nick.value = share.nick;
+      flush();
+    }, { once: true });
+    dlg.showModal();
+  } else flush();
 })();
 
 </script>
