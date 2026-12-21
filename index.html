@@ -149,7 +149,7 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding:
 }
 @media (hover: none) { .keys { display: none; } }
 @media (max-width: 560px) { .controls { grid-template-columns: 1fr 1fr; } .controls button { justify-content: center; } #status { grid-row: 1; grid-column: 1 / 3; } }
-@media (prefers-reduced-motion: reduce) { .piece, .piece > g, .beam { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .piece.dead > g { transform: none; } .bar i { transition: none; } }
 
 </style>
 </head>
@@ -1230,8 +1230,9 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding:
   const COLOR = ["파랑", "빨강"];
   const REASON = { king_destroyed: "왕이 레이저에 맞았습니다", repetition: "같은 국면이 3번 나왔습니다",
     no_capture: "60수 동안 부서진 기물이 없습니다", max_plies: "400수에 도달했습니다", no_legal_actions: "둘 수 있는 수가 없습니다" };
-  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const wait = (ms) => new Promise((r) => setTimeout(r, still ? 0 : ms));
+  /* The move and the laser are always shown step by step, also with "reduced motion" (Windows with
+     its animation effects off): they tell what happened. Only the burst is calmer then (style.css). */
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // ---------------------------------------------------------------- drawing
   function make(tag, attrs, parent) {
@@ -1314,8 +1315,8 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding:
     if (stale()) return;
 
     const beams = beam(frames[k]), len = beams[0].getTotalLength();
-    const ms = still ? 0 : Math.min(900, 120 + len * 0.45);
-    for (const b of beams) if (ms) b.animate([{ strokeDasharray: `0 ${len + 40}` }, { strokeDasharray: `${len + 1} ${len + 40}` }], { duration: ms });
+    const ms = Math.min(900, 120 + len * 0.45);
+    for (const b of beams) b.animate([{ strokeDasharray: `0 ${len + 40}` }, { strokeDasharray: `${len + 1} ${len + 40}` }], { duration: ms });
     await wait(ms);
     if (stale()) return;
     if (killed) {
@@ -1402,7 +1403,7 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding:
       busy = false;
     }
     refresh();
-    if (game.done) { setTimeout(() => mine === round && showEnd(), still ? 0 : 500); return; }
+    if (game.done) { setTimeout(() => mine === round && showEnd(), 500); return; }
     if (reply) aiMove(reply);
   }
   let moving = 0;
